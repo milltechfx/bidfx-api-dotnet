@@ -26,7 +26,7 @@ jobs:
       run: dotnet build API.sln --configuration Release --no-restore
     
     - name: Run tests
-      run: dotnet test API.sln --configuration Release --no-build --verbosity normal --logger trx --results-directory TestResults --framework net8.0
+      run: dotnet test API.sln --configuration Release --no-build --verbosity normal --logger trx --results-directory TestResults
     
     - name: Upload test results
       uses: actions/upload-artifact@v4

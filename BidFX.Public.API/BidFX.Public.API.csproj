@@ -2,8 +2,8 @@
   <PropertyGroup>
     <ProjectGuid>{096EDEB7-9912-45BC-9C51-A7E871E58C4E}</ProjectGuid>
     <ProjectTypeGuids>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
-    <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>4</LangVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <AssemblyTitle>BidFX.Public.API</AssemblyTitle>
     <Company>BidFX Limited</Company>
     <Product>BidFX.Public.API</Product>
