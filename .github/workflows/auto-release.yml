@@ -73,17 +73,44 @@ jobs:
         # Create release directory
         mkdir -p release-artifacts
         
-        # Copy built binaries
-        cp -r BidFX.Public.API/bin/Release/net8.0/* release-artifacts/
+        # Copy built binaries (check if they exist first)
+        if [ -d "BidFX.Public.API/bin/Release/net8.0" ]; then
+          cp -r BidFX.Public.API/bin/Release/net8.0/* release-artifacts/
+          echo "Copied main API binaries"
+        else
+          echo "Warning: Main API binaries not found"
+        fi
+        
+        # Copy example binaries if they exist
+        if [ -d "BidFX.Public.API.Example/bin/Release/net8.0" ]; then
+          mkdir -p release-artifacts/examples/bin
+          cp -r BidFX.Public.API.Example/bin/Release/net8.0/* release-artifacts/examples/bin/
+          echo "Copied example binaries"
+        fi
         
         # Copy NuGet packages
-        cp packages/*.nupkg release-artifacts/ || true
+        if [ -d "packages" ] && [ -n "$(ls packages/*.nupkg 2>/dev/null)" ]; then
+          cp packages/*.nupkg release-artifacts/
+          echo "Copied NuGet packages"
+        else
+          echo "Warning: No NuGet packages found"
+        fi
         
-        # Copy documentation and examples
+        # Copy documentation and examples (source code)
         cp README.md release-artifacts/
         cp LICENSE-2.0.txt release-artifacts/
-        cp -r BidFX.Public.API.Example/ release-artifacts/examples/
-        cp -r Documentation/ release-artifacts/docs/ || true
+        cp CLAUDE.md release-artifacts/
+        
+        # Copy example source code
+        mkdir -p release-artifacts/examples
+        cp BidFX.Public.API.Example/*.cs release-artifacts/examples/
+        cp BidFX.Public.API.Example/*.csproj release-artifacts/examples/
+        
+        # Copy documentation if it exists
+        if [ -d "Documentation" ]; then
+          cp -r Documentation/ release-artifacts/docs/
+          echo "Copied documentation"
+        fi
         
         # Create version info file
         cat > release-artifacts/VERSION.txt << EOF
@@ -91,6 +118,12 @@ jobs:
         Build Date: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
         Commit: ${{ github.sha }}
         .NET Target: net8.0
+        
+        Contents:
+        - BidFX.Public.API.dll: Main API library
+        - Example applications and source code
+        - Documentation and README
+        - NuGet package (if available)
         EOF
         
         # Create zip archive
@@ -101,6 +134,7 @@ jobs:
         # List contents for verification
         echo "Release artifacts created:"
         ls -la release-artifacts/
+        echo "Archive created:"
         ls -la *.zip
     
     - name: Generate release notes
