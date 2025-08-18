@@ -1,0 +1,201 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [ main ]
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches: [ main ]
+
+jobs:
+  auto-release:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        token: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+    
+    - name: Get current version from csproj
+      id: get-version
+      run: |
+        CSPROJ_FILE="BidFX.Public.API/BidFX.Public.API.csproj"
+        VERSION=$(grep '<AssemblyVersion>' "$CSPROJ_FILE" | sed 's/.*<AssemblyVersion>\(.*\)<\/AssemblyVersion>.*/\1/')
+        echo "current_version=$VERSION" >> $GITHUB_OUTPUT
+        echo "Current version: $VERSION"
+    
+    - name: Check if release already exists
+      id: check-release
+      run: |
+        VERSION="${{ steps.get-version.outputs.current_version }}"
+        TAG_NAME="public-api-dotnet-$VERSION"
+        
+        if git tag -l | grep -q "^$TAG_NAME$"; then
+          echo "exists=true" >> $GITHUB_OUTPUT
+          echo "Release $TAG_NAME already exists, skipping..."
+        else
+          echo "exists=false" >> $GITHUB_OUTPUT
+          echo "Release $TAG_NAME does not exist, proceeding..."
+        fi
+        echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+    
+    - name: Restore dependencies
+      if: steps.check-release.outputs.exists == 'false'
+      run: dotnet restore API.sln
+    
+    - name: Build solution (Release)
+      if: steps.check-release.outputs.exists == 'false'
+      run: dotnet build API.sln --configuration Release --no-restore
+    
+    - name: Run tests
+      if: steps.check-release.outputs.exists == 'false'
+      run: dotnet test API.sln --configuration Release --no-build --verbosity normal
+    
+    - name: Pack NuGet packages
+      if: steps.check-release.outputs.exists == 'false'
+      run: dotnet pack BidFX.Public.API/BidFX.Public.API.csproj --configuration Release --no-build --output ./packages
+    
+    - name: Create release artifacts
+      if: steps.check-release.outputs.exists == 'false'
+      run: |
+        VERSION="${{ steps.get-version.outputs.current_version }}"
+        
+        # Create release directory
+        mkdir -p release-artifacts
+        
+        # Copy built binaries
+        cp -r BidFX.Public.API/bin/Release/net8.0/* release-artifacts/
+        
+        # Copy NuGet packages
+        cp packages/*.nupkg release-artifacts/ || true
+        
+        # Copy documentation and examples
+        cp README.md release-artifacts/
+        cp LICENSE-2.0.txt release-artifacts/
+        cp -r BidFX.Public.API.Example/ release-artifacts/examples/
+        cp -r Documentation/ release-artifacts/docs/ || true
+        
+        # Create version info file
+        cat > release-artifacts/VERSION.txt << EOF
+        BidFX .NET API Release $VERSION
+        Build Date: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+        Commit: ${{ github.sha }}
+        .NET Target: net8.0
+        EOF
+        
+        # Create zip archive
+        cd release-artifacts
+        zip -r "../bidfx-api-dotnet-$VERSION.zip" .
+        cd ..
+        
+        # List contents for verification
+        echo "Release artifacts created:"
+        ls -la release-artifacts/
+        ls -la *.zip
+    
+    - name: Generate release notes
+      if: steps.check-release.outputs.exists == 'false'
+      id: release-notes
+      run: |
+        VERSION="${{ steps.get-version.outputs.current_version }}"
+        
+        # Get commits since last release
+        LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+        if [ -n "$LAST_TAG" ]; then
+          COMMIT_RANGE="$LAST_TAG..HEAD"
+          echo "Getting commits since $LAST_TAG"
+        else
+          COMMIT_RANGE="HEAD~10..HEAD"
+          echo "No previous tags found, getting last 10 commits"
+        fi
+        
+        # Generate release notes
+        cat > release-notes.md << EOF
+        ## BidFX .NET API v$VERSION
+        
+        ### What's Changed
+        $(git log $COMMIT_RANGE --pretty=format:"- %s" --reverse)
+        
+        ### Technical Details
+        - **Target Framework**: .NET 8.0
+        - **Build Date**: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
+        - **Commit**: \`${{ github.sha }}\`
+        
+        ### Downloads
+        - **bidfx-api-dotnet-$VERSION.zip**: Complete release package with binaries, documentation, and examples
+        - **BidFX.Public.API.$VERSION.nupkg**: NuGet package for integration
+        
+        ### Installation
+        
+        #### Via NuGet Package Manager
+        \`\`\`
+        Install-Package BidFX.Public.API -Version $VERSION
+        \`\`\`
+        
+        #### Via .NET CLI
+        \`\`\`
+        dotnet add package BidFX.Public.API --version $VERSION
+        \`\`\`
+        
+        #### Manual Installation
+        Download and extract the zip file, then reference the DLL in your project.
+        EOF
+        
+        echo "Release notes generated:"
+        cat release-notes.md
+    
+    - name: Create GitHub Release
+      if: steps.check-release.outputs.exists == 'false'
+      uses: actions/create-release@v1
+      id: create-release
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.check-release.outputs.tag_name }}
+        release_name: BidFX .NET API v${{ steps.get-version.outputs.current_version }}
+        body_path: release-notes.md
+        draft: false
+        prerelease: false
+    
+    - name: Upload Release Archive
+      if: steps.check-release.outputs.exists == 'false'
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create-release.outputs.upload_url }}
+        asset_path: ./bidfx-api-dotnet-${{ steps.get-version.outputs.current_version }}.zip
+        asset_name: bidfx-api-dotnet-${{ steps.get-version.outputs.current_version }}.zip
+        asset_content_type: application/zip
+    
+    - name: Upload NuGet Package
+      if: steps.check-release.outputs.exists == 'false'
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create-release.outputs.upload_url }}
+        asset_path: ./packages/BidFX.Public.API.${{ steps.get-version.outputs.current_version }}.nupkg
+        asset_name: BidFX.Public.API.${{ steps.get-version.outputs.current_version }}.nupkg
+        asset_content_type: application/zip
+    
+    - name: Upload artifacts to workflow
+      if: steps.check-release.outputs.exists == 'false'
+      uses: actions/upload-artifact@v4
+      with:
+        name: release-artifacts-${{ steps.get-version.outputs.current_version }}
+        path: |
+          release-artifacts/
+          *.zip
+          packages/*.nupkg
+        retention-days: 90
