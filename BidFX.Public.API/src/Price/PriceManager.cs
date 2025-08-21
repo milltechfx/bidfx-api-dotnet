@@ -33,6 +33,7 @@ namespace BidFX.Public.API.Price
 
         public bool DisableHostnameSslChecks { get; set; }
         public TimeSpan ReconnectInterval { get; set; }
+        public bool CompressSubscriptions { get; set; }
 
         public event EventHandler<PriceUpdateEvent> PriceUpdateEventHandler;
         public event EventHandler<SubscriptionStatusEvent> SubscriptionStatusEventHandler;
@@ -84,14 +85,17 @@ namespace BidFX.Public.API.Price
 
         private void AddHighwayProvider()
         {
-            AddProviderPlugin(new PixieProviderPlugin
+            var pixieProvider = new PixieProviderPlugin
             {
                 Tunnel = Tunnel,
                 Service = "static://highway",
                 DisableHostnameSslChecks = DisableHostnameSslChecks,
                 ReconnectInterval = ReconnectInterval,
                 UserInfo = UserInfo
-            });
+            };
+            
+            pixieProvider.PixieProtocolOptions.CompressSubscriptions = CompressSubscriptions;
+            AddProviderPlugin(pixieProvider);
         }
 
         private void RefreshStaleSubscriptionsLoop()

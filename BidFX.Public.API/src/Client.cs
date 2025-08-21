@@ -84,6 +84,13 @@ namespace BidFX.Public.API
         /// </summary>
         public TimeSpan ReconnectInterval { get; set; }
 
+        /// <summary>
+        /// Controls whether subscription messages in the Pixie protocol should be compressed.
+        /// When true (default), subscription data is compressed using Zlib/Deflate for efficient network transmission.
+        /// When false, subscription data is sent uncompressed, which may be useful for debugging or compatibility.
+        /// </summary>
+        public bool CompressSubscriptions { get; set; }
+
         private PriceManager _priceManager;
         private TradeSession _tradeSession;
 
@@ -96,6 +103,7 @@ namespace BidFX.Public.API
             DisableHostnameSslChecks = false;
             ReconnectInterval = TimeSpan.FromSeconds(10);
             SubscriptionRefreshInterval = TimeSpan.FromMinutes(5);
+            CompressSubscriptions = true;
         }
 
         /// <summary>
@@ -160,7 +168,8 @@ namespace BidFX.Public.API
                 SubscriptionRefreshInterval = SubscriptionRefreshInterval,
                 DisableHostnameSslChecks = DisableHostnameSslChecks,
                 ReconnectInterval = ReconnectInterval,
-                UserInfo = _userInfo
+                UserInfo = _userInfo,
+                CompressSubscriptions = CompressSubscriptions
             };
             
             _priceManager.Start();
