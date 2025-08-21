@@ -86,8 +86,8 @@ namespace BidFX.Public.API
 
         /// <summary>
         /// Controls whether subscription messages in the Pixie protocol should be compressed.
-        /// When true (default), subscription data is compressed using Zlib/Deflate for efficient network transmission.
-        /// When false, subscription data is sent uncompressed, which may be useful for debugging or compatibility.
+        /// When true, subscription data is compressed using Zlib/Deflate for efficient network transmission.
+        /// When false (default), subscription data is sent uncompressed, which may be useful for debugging or compatibility.
         /// </summary>
         public bool CompressSubscriptions { get; set; }
 
@@ -103,7 +103,7 @@ namespace BidFX.Public.API
             DisableHostnameSslChecks = false;
             ReconnectInterval = TimeSpan.FromSeconds(10);
             SubscriptionRefreshInterval = TimeSpan.FromMinutes(5);
-            CompressSubscriptions = true;
+            CompressSubscriptions = false;
         }
 
         /// <summary>
