@@ -1,0 +1,31 @@
+name: Sherlock
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+    branches:
+      - main
+      - 'rel/*'
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/**'
+
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to investigate'
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  sherlock:
+    uses: milltechfx/CI.GitHubActions/.github/workflows/sherlock.yml@main
+    with:
+      pr-number: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pr_number || '' }}
+    secrets: inherit
